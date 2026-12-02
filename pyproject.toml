@@ -17,18 +17,33 @@ convert_cg2all = "cg2all.script.convert_cg2all:main"
 cryo_em_minimizer = "cg2all.script.cryo_em_minimizer:main"
 
 [tool.poetry.dependencies]
-python = "^3.8"
-torch = "^1.11"
-dgl = ">=0.9"
-e3nn = "^0.5"
-ml-collections = "^0.1.1"
-numpy = "^1.21"
-mdtraj = {git = "https://github.com/huhlim/mdtraj.git"}
-se3_transformer = {git = "https://github.com/huhlim/SE3Transformer.git"}
+# Every dependency is pinned to an exact version: this fork exists to be a
+# reproducible install. The set below was verified together (CPU and CUDA 12.1)
+# on Python 3.12; see README "Installation" before changing any of them.
+python = ">=3.9,<3.13"
+# dgl 2.1.0 ships compiled bindings for torch 2.0.0-2.2.1 only, so the torch
+# patch version has to match exactly (2.2.2 fails at "import dgl").
+torch = "2.2.1"
+dgl = "2.1.0"
+# dgl 2.1.0 imports these without declaring them; torchdata >=0.8 removed the
+# datapipes API that dgl 2.1.0 needs.
+torchdata = "0.7.1"
+pandas = "2.2.3"
+pydantic = "2.9.2"
+e3nn = "0.5.1"
+ml-collections = "0.1.1"
+numpy = "1.26.4"
+tqdm = "4.66.5"
+requests = "2.32.3"
+mdtraj = {git = "https://github.com/huhlim/mdtraj.git", rev = "05907b19350e6c988ca6feea3fff7a363654e2a5"}
+se3_transformer = {git = "https://github.com/huhlim/SE3Transformer.git", rev = "be1cd1391ff3e6fd199a4dd6687c3508e42f4b06"}
+mrcfile = {version = "1.5.3", optional = true}
+
+[tool.poetry.extras]
+cryoem = ["mrcfile"]
 
 [tool.poetry.group.dev.dependencies]
-tqdm = "^4.64.1"
-pytorch-lightning = "^1.7.3"
+pytorch-lightning = "1.9.5"
 
 [build-system]
 requires = ["poetry-core"]

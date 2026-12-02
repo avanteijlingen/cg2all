@@ -54,8 +54,8 @@ def rmse_bonded(R, is_continuous):
 
     # torsion angles without their signs
     def torsion_angle_without_sign(v0, v1, v2):
-        n0 = v_norm_safe(torch.cross(v2, v1))
-        n1 = v_norm_safe(torch.cross(-v0, v1))
+        n0 = v_norm_safe(torch.cross(v2, v1, dim=-1))
+        n1 = v_norm_safe(torch.cross(-v0, v1, dim=-1))
         angle = bond_angle(n0, n1)
         return angle  # between 0 and pi
 
@@ -70,8 +70,8 @@ def rmsd_torsion_angle(sc0, sc_ref, mask):
     sc = torch.acos(torch.clamp(sc0[..., 0], -1.0, 1.0))
     sc = sc * torch.sign(sc0[..., 1])
     d_sc = (sc - sc_ref) / (2.0 * pi)
-    d_sc = torch.minumum(d_sc, 2.0 * pi - d_sc) * mask
+    d_sc = torch.minimum(d_sc, 2.0 * pi - d_sc) * mask
     #
-    d_bb = torch.sqrt(torch.mean(torch.power(d_sc[:, :2], 2)))
-    d_sc = torch.sqrt(torch.sum(torch.power(d_sc[:, 3:], 2)) / mask[:, 3:].sum())
+    d_bb = torch.sqrt(torch.mean(torch.pow(d_sc[:, :2], 2)))
+    d_sc = torch.sqrt(torch.sum(torch.pow(d_sc[:, 3:], 2)) / mask[:, 3:].sum())
     return d_bb, d_sc

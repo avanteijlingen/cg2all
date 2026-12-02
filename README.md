@@ -15,37 +15,59 @@ A Google Colab notebook is available for tasks:
 A Google Colab notebook is available for local optimization of a protein model structure against a cryo-EM density map using __cryo_em_minimizer.py__
 
 ## Installation
-These steps will install Python libraries including [cg2all (this repository)](https://github.com/huhlim/cg2all), [a modified MDTraj](https://github.com/huhlim/mdtraj), [a modified SE3Transformer](https://github.com/huhlim/SE3Transformer), and other dependent libraries. The installation steps also place executables `convert_cg2all` and `convert_all2cg` in your python binary directory.
+This fork pins every dependency so that an install today and an install next year give the same environment:
 
-This package is tested on Linux (CentOS) and MacOS (Apple Silicon, M1).
+* `pyproject.toml` pins the direct dependencies to exact versions, including the commits of [the modified MDTraj](https://github.com/huhlim/mdtraj) and [the modified SE3Transformer](https://github.com/huhlim/SE3Transformer).
+* `constraints.txt` additionally pins their dependencies and the build tools.
+* `poetry.lock` is kept consistent with `pyproject.toml` for Poetry users (it also covers the training-only `dev` group), but the versions that were verified together are the ones in `constraints.txt`.
+
+| | version |
+|-|-|
+| Python | 3.9 – 3.12 |
+| PyTorch | 2.2.1 |
+| DGL | 2.1.0 |
+| NumPy | 1.26.4 |
+
+PyTorch and DGL have to be changed together: DGL 2.1.0 only works with PyTorch 2.0.0 – 2.2.1.
+
+MDTraj is compiled from source during installation, so a C/C++ compiler is required.
+The installation places executables `convert_cg2all`, `convert_all2cg`, and `cryo_em_minimizer` in your python binary directory.
 
 #### for CPU only
 ```bash
-pip install git+http://github.com/huhlim/cg2all
+git clone https://github.com/avanteijlingen/cg2all
+cd cg2all
+PIP_CONSTRAINT=$PWD/constraints.txt pip install .
 ```
+`PIP_CONSTRAINT` (rather than `pip install -c`) makes the pins apply to the build environments as well.
+A plain `pip install git+https://github.com/avanteijlingen/cg2all` also works and gets the same direct dependencies, but leaves their dependencies unpinned.
+
 #### for CUDA (GPU) usage
-1. Install [Miniconda](https://docs.conda.io/en/latest/miniconda.html)
-2. Create an environment with [DGL](https://www.dgl.ai/pages/start.html) library with CUDA support
+PyTorch from PyPI supports CUDA, but DGL from PyPI is CPU-only; with that combination cg2all prints a warning and runs on CPU.
+
+**Do not use `https://data.dgl.ai/wheels/...`**, which older instructions (and the notebooks in this repository) refer to: that host no longer serves the DGL wheels.
+The CUDA 12.1 build of the same DGL version is available from the `dglteam` conda channel. It can be unpacked over the CPU build in any environment (Python 3.12 shown; verified on Linux with an RTX 4090):
 ```bash
-# This is an example with cudatoolkit=11.3.
-# Set a proper cudatoolkit version that is compatible with your CUDA driver and DGL library.
-# dgl>=1.1 occasionally raises some errors, so please use dgl<=1.0.
-conda create --name cg2all pip cudatoolkit=11.3 dgl=1.0 -c dglteam/label/cu113
+PKG=dgl-2.1.0.cu121-py312_0.tar.bz2
+curl -LO https://conda.anaconda.org/dglteam/label/cu121/linux-64/$PKG
+echo "3b3db7b3b81c412b53c6d027381a01309c2831e491b183844db8782fb377ce16  $PKG" | sha256sum -c
+pip uninstall -y dgl
+tar xjf $PKG -C "$(python -c 'import sys; print(sys.prefix)')" lib/python3.12/site-packages
 ```
-3. Activate the environment
+DGL's CUDA build needs `libnvrtc`, which the PyTorch wheels ship but do not put on the library path:
 ```bash
-conda activate cg2all
+export LD_LIBRARY_PATH=$(python -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])')/nvidia/cuda_nvrtc/lib:$LD_LIBRARY_PATH
 ```
-4. Install this package
-```bash
-pip install git+http://github.com/huhlim/cg2all
-```
+In a conda environment, `conda install -c dglteam/label/cu121 dgl=2.1.0` installs the same package (not tested here).
 
 #### for cryo_em_minimizer usage
-You need additional python package, `mrcfile` to deal with cryo-EM density map.
+You need an additional python package, `mrcfile`, to deal with cryo-EM density maps.
 ```bash
-pip install mrcfile
+PIP_CONSTRAINT=$PWD/constraints.txt pip install ".[cryoem]"
 ```
+
+#### model checkpoints
+Checkpoint files are downloaded on first use from [Zenodo](https://zenodo.org/records/8393343) (or from Google Drive if Zenodo is unreachable and `gdown` is installed) into the `cg2all/model` directory of the installed package, and are verified against their md5 checksums.
 
 ## Usages
 ### convert_cg2all

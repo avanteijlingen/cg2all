@@ -15,7 +15,7 @@ import numpy as np
 import torch
 import dgl
 
-from cg2all.lib.libconfig import MODEL_HOME, DTYPE
+from cg2all.lib.libconfig import MODEL_HOME, DTYPE, get_default_device
 from cg2all.lib.libdata import create_topology_from_data, standardize_atom_name
 import cg2all.lib.libcg
 from cg2all.lib.libpdb import write_SSBOND, PDB
@@ -82,7 +82,7 @@ def main():
     arg.add_argument("--segment", dest="segment_s", default=None, type=str)
     arg = arg.parse_args()
     #
-    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    device = get_default_device()
     time_start = time.time()
 
     if arg.cg_model in ["CalphaBasedModel", "CA", "ca"]:
@@ -92,7 +92,7 @@ def main():
     ckpt_fn = MODEL_HOME / f"{model_type}.ckpt"
     if not ckpt_fn.exists():
         cg2all.lib.libmodel.download_ckpt_file(model_type, ckpt_fn)
-    ckpt = torch.load(ckpt_fn, map_location=device)
+    ckpt = torch.load(ckpt_fn, map_location=device, weights_only=False)
     config = ckpt["hyper_parameters"]
     #
     if model_type == "CalphaBasedModel":

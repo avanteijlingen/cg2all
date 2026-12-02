@@ -16,7 +16,7 @@ import dgl
 os.environ["OPENMM_PLUGIN_DIR"] = "/dev/null"
 import mdtraj
 
-from cg2all.lib.libconfig import MODEL_HOME
+from cg2all.lib.libconfig import MODEL_HOME, get_default_device
 from cg2all.lib.libdata import (
     PredictionData,
     create_trajectory_from_batch,
@@ -75,7 +75,7 @@ def main():
     #
     timing["loading_ckpt"] = time.time()
     if arg.device is None:
-        device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+        device = get_default_device()
     else:
         device = torch.device(arg.device)
 
@@ -114,7 +114,7 @@ def main():
         if not arg.ckpt_fn.exists():
             cg2all.lib.libmodel.download_ckpt_file(model_type, arg.ckpt_fn, fix_atom=arg.fix_atom)
     #
-    ckpt = torch.load(arg.ckpt_fn, map_location=device)
+    ckpt = torch.load(arg.ckpt_fn, map_location=device, weights_only=False)
     config = ckpt["hyper_parameters"]
     timing["loading_ckpt"] = time.time() - timing["loading_ckpt"]
     #
@@ -180,8 +180,9 @@ def main():
             input_s, batch_size=arg.batch_size, num_workers=arg.n_proc, shuffle=False
         )
     else:
+        # a single structure is loaded in this process; forking a worker for it only adds overhead
         input_s = dgl.dataloading.GraphDataLoader(
-            input_s, batch_size=1, num_workers=1, shuffle=False
+            input_s, batch_size=1, num_workers=0 if len(input_s) == 1 else 1, shuffle=False
         )
     timing["loading_input"] = time.time() - timing["loading_input"]
     #

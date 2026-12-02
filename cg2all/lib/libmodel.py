@@ -1,7 +1,10 @@
 #!/usr/bin/env python
 
+import os
 import sys
 import copy
+import hashlib
+import pathlib
 import functools
 import logging
 import numpy as np
@@ -360,7 +363,7 @@ class StructureModule(nn.Module):
         e0 = v_norm_safe(v0, index=0)
         u1 = v1 - e0 * inner_product(e0, v1)[:, None]
         e1 = v_norm_safe(u1, index=1)
-        e2 = torch.cross(e0, e1)
+        e2 = torch.cross(e0, e1, dim=-1)
         rot = torch.stack([e0, e1, e2], dim=1).mT
         #
         t = 0.1 * output["1"][:, 2][..., None, :]
@@ -590,45 +593,97 @@ def build_structure(
     return R, opr[:, 0]
 
 
+# md5 checksums of the released checkpoints (https://zenodo.org/records/8393343)
+CKPT_ZENODO_RECORD = "8393343"
+CKPT_MD5 = {
+    "CalphaBasedModel": "0b51f6fe4a12c878ec28b194e55099d3",
+    "ResidueBasedModel": "8e13d099c426da370cbc79e3517cde34",
+    "SidechainModel": "aaa7f3809e99e6303eee3dc6341ab820",
+    "CalphaCMModel": "4650e98c40e3ce73561a105dcf2aa366",
+    "CalphaSCModel": "d42f297f94b4ea33dafa4145b6495344",
+    "BackboneModel": "fbdb04f16effe0a2af053999833e4ee0",
+    "MainchainModel": "d48eb53c92fcffbf6cfb9d7292b8b379",
+    "Martini": "9e8ef988a344ab4c610a2bdde8526983",
+    "Martini3": "084d7685412d525027a8374ed7eb49e4",
+    "PRIMO": "b685797c7ac3d8b36c4a5740f0650d8d",
+    "CalphaBasedModel-FIX": "7fd6176c9d14ba2045484bb547b0e7de",
+    "CalphaCMModel-FIX": "c63c6d4dbe7ba55ba8e7665c78a54de4",
+    "CalphaSCModel-FIX": "ed41f186f3a110d94feabbabddadf37e",
+    "BackboneModel-FIX": "679c6db942e1a308ba47d2fe142fc967",
+    "MainchainModel-FIX": "3edc5daeb1a6f26498c5f1c0f1d5a12e",
+}
+CKPT_GOOGLE_DRIVE_ID = {
+    "CalphaBasedModel": "1uzsVPB_0t0RDp2P8qJ44LzE3JiVowtTx",
+    "ResidueBasedModel": "1KsxfB0B90YQQd1iBzw3buznHIwzN_0sA",
+    "SidechainModel": "1kd_wq-Jq6z4CpRNLwkeAgPLQOl_xL64q",
+    "CalphaCMModel": "1kLrmeO2F0WXvy0ujq0H4U5drjnuxNy8d",
+    "CalphaSCModel": "1sFW-g1_1fOYUtKVi7I8898Xs-NiKgG5R",
+    "BackboneModel": "17OZDDCiwo7M8egPgRIlMfHujOT-oy0Fz",
+    "MainchainModel": "1Q6Xlop_u1hQdLwTlHHdCDxWTC34I8TQg",
+    "Martini": "1GiEtLiIOotLrj--7-jJI8aRE10duQoBE",
+    "Martini3": "1oqz8BVheg534BydxPL6bFc-J2OeHOcfn",
+    "PRIMO": "1FW_QFijewI-z48GC-aDEjHMO_8g1syTH",
+    "CalphaBasedModel-FIX": "16FfIW72BDy-RT46kgVoRsGYCcpHOeee1",
+    "CalphaCMModel-FIX": "1xdDT-6kkkNiXcg3WxJm1gkw7wDj07Mw9",
+    "CalphaSCModel-FIX": "1ODp46hxHlfDiSVSbNwrVQvk1xugtuAH9",
+    "BackboneModel-FIX": "1uosDHt20KokQBMqyZylO0m8VEONcEuK6",
+    "MainchainModel-FIX": "1TaOn42s-3HPlxB4sJ8V21g8rO447F4_v",
+}
+
+
+def _md5sum(fn):
+    md5 = hashlib.md5()
+    with open(fn, "rb") as fp:
+        for chunk in iter(lambda: fp.read(1 << 20), b""):
+            md5.update(chunk)
+    return md5.hexdigest()
+
+
 def download_ckpt_file(_model_type, ckpt_fn, fix_atom=False):
+    # Zenodo is tried first because the record is immutable; Google Drive is a
+    # fallback. Either way the file is written to a temporary name, checked
+    # against the published md5, and only then moved into place, so an
+    # interrupted or corrupted download can never be picked up as a checkpoint.
     if fix_atom:
         model_type = f"{_model_type}-FIX"
     else:
         model_type = _model_type
+    if model_type not in CKPT_MD5:
+        raise ValueError(f"There is no released checkpoint for {model_type}")
+    #
+    ckpt_fn = pathlib.Path(ckpt_fn)
+    ckpt_fn.parent.mkdir(parents=True, exist_ok=True)
+    tmp_fn = ckpt_fn.with_name(f"{ckpt_fn.name}.{os.getpid()}.part")
 
-    try:
-        import gdown
-
-        #
-        sys.stdout.write(f"Downloading from Google Drive ... {ckpt_fn}\n")
-        url_s = {
-            "CalphaBasedModel": "1uzsVPB_0t0RDp2P8qJ44LzE3JiVowtTx",
-            "ResidueBasedModel": "1KsxfB0B90YQQd1iBzw3buznHIwzN_0sA",
-            "SidechainModel": "1kd_wq-Jq6z4CpRNLwkeAgPLQOl_xL64q",
-            "CalphaCMModel": "1kLrmeO2F0WXvy0ujq0H4U5drjnuxNy8d",
-            "CalphaSCModel": "1sFW-g1_1fOYUtKVi7I8898Xs-NiKgG5R",
-            "BackboneModel": "17OZDDCiwo7M8egPgRIlMfHujOT-oy0Fz",
-            "MainchainModel": "1Q6Xlop_u1hQdLwTlHHdCDxWTC34I8TQg",
-            "Martini": "1GiEtLiIOotLrj--7-jJI8aRE10duQoBE",
-            "Martini3": "1oqz8BVheg534BydxPL6bFc-J2OeHOcfn",
-            "PRIMO": "1FW_QFijewI-z48GC-aDEjHMO_8g1syTH",
-            "CalphaBasedModel-FIX": "16FfIW72BDy-RT46kgVoRsGYCcpHOeee1",
-            "CalphaCMModel-FIX": "1xdDT-6kkkNiXcg3WxJm1gkw7wDj07Mw9",
-            "CalphaSCModel-FIX": "1ODp46hxHlfDiSVSbNwrVQvk1xugtuAH9",
-            "BackboneModel-FIX": "1uosDHt20KokQBMqyZylO0m8VEONcEuK6",
-            "MainchainModel-FIX": "1TaOn42s-3HPlxB4sJ8V21g8rO447F4_v",
-        }
-        url = url_s[model_type]
-        if not ckpt_fn.parent.exists():
-            ckpt_fn.parent.mkdir()
-        gdown.download(id=url, output=str(ckpt_fn), quiet=True)
-    except:
+    def from_zenodo():
         import requests
 
-        #
-        sys.stdout.write(f"Downloading from Zenodo ... {ckpt_fn}\n")
-        url = f"https://zenodo.org/record/8393343/files/{ckpt_fn.name}"
-        if not ckpt_fn.parent.exists():
-            ckpt_fn.parent.mkdir()
-        with open(ckpt_fn, "wb") as fout:
-            fout.write(requests.get(url).content)
+        url = f"https://zenodo.org/records/{CKPT_ZENODO_RECORD}/files/{model_type}.ckpt"
+        with requests.get(url, stream=True, timeout=60) as response:
+            response.raise_for_status()
+            with open(tmp_fn, "wb") as fout:
+                for chunk in response.iter_content(chunk_size=1 << 20):
+                    fout.write(chunk)
+
+    def from_google_drive():
+        import gdown
+
+        gdown.download(id=CKPT_GOOGLE_DRIVE_ID[model_type], output=str(tmp_fn), quiet=True)
+
+    error_s = []
+    for source, download in [("Zenodo", from_zenodo), ("Google Drive", from_google_drive)]:
+        sys.stdout.write(f"Downloading from {source} ... {ckpt_fn}\n")
+        try:
+            download()
+            if not tmp_fn.exists():
+                raise RuntimeError("no file was downloaded")
+            md5 = _md5sum(tmp_fn)
+            if md5 != CKPT_MD5[model_type]:
+                raise RuntimeError(f"md5 mismatch, {md5} != {CKPT_MD5[model_type]}")
+            os.replace(tmp_fn, ckpt_fn)
+            return
+        except Exception as error:
+            error_s.append(f"{source}: {error}")
+            if tmp_fn.exists():
+                tmp_fn.unlink()
+    raise RuntimeError(f"Failed to download {model_type}.ckpt\n  " + "\n  ".join(error_s))

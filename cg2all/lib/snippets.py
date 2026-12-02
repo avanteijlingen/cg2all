@@ -15,7 +15,7 @@ import cg2all
 BASE = pathlib.Path(__file__).parents[1].resolve()
 LIB_HOME = str(BASE / "lib")
 sys.path.insert(0, LIB_HOME)
-from libconfig import MODEL_HOME
+from libconfig import MODEL_HOME, get_default_device
 from libdata import (
     PredictionData,
     create_trajectory_from_batch,
@@ -44,7 +44,7 @@ def convert_cg2all(
 ):
     # set device
     if device is None:
-        device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+        device = get_default_device()
     else:
         device = torch.device(device)
 
@@ -54,7 +54,7 @@ def convert_cg2all(
             ckpt_fn = MODEL_HOME / f"{model_type}-FIX.ckpt"
         else:
             ckpt_fn = MODEL_HOME / f"{model_type}.ckpt"
-    ckpt = torch.load(ckpt_fn, map_location=device)
+    ckpt = torch.load(ckpt_fn, map_location=device, weights_only=False)
     config = ckpt["hyper_parameters"]
 
     # configure model
@@ -147,7 +147,7 @@ def convert_all2cg(in_pdb_fn, out_fn, model_type="CalphaBasedModel", in_dcd_fn=N
         cg_model = libcg.CalphaBasedModel
     elif model_type in ["RES", "res", "ResidueBasedModel"]:
         cg_model = libcg.ResidueBasedModel
-    elif model_type in ["Martini", "martini"]:
+    elif model_type in ["Martini", "martini", "Martini2", "martini2"]:
         cg_model = functools.partial(
             libcg.Martini, topology_map=read_coarse_grained_topology("martini")
         )
@@ -161,6 +161,10 @@ def convert_all2cg(in_pdb_fn, out_fn, model_type="CalphaBasedModel", in_dcd_fn=N
         )
     elif model_type in ["CACM", "cacm", "CalphaCM", "CalphaCMModel"]:
         cg_model = libcg.CalphaCMModel
+    elif model_type in ["CASC", "casc", "CalphaSC", "CalphaSCModel"]:
+        cg_model = libcg.CalphaSCModel
+    elif model_type in ["SC", "sc", "sidechain", "Sidechain", "SidechainModel"]:
+        cg_model = libcg.SidechainModel
     elif model_type in ["BB", "bb", "backbone", "Backbone", "BackboneModel"]:
         cg_model = libcg.BackboneModel
     elif model_type in ["MC", "mc", "mainchain", "Mainchain", "MainchainModel"]:

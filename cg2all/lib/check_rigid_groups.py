@@ -164,7 +164,7 @@ def output_to_opr(_rot, _tr, _sc):
     e0 = v_norm_safe(v0, index=0)
     u1 = v1 - e0 * inner_product(e0, v1)[:, None]
     e1 = v_norm_safe(u1, index=1)
-    e2 = torch.cross(e0, e1)
+    e2 = torch.cross(e0, e1, dim=-1)
     rot = torch.stack([e0, e1, e2], dim=1)
     #
     bb = torch.cat([rot, _tr[:, None, :]], dim=1)

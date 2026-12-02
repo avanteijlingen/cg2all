@@ -81,7 +81,7 @@ class PDB(object):
         else:
             traj_valid = traj.atom_slice(valid_index)
             traj_valid.bfactors = traj.bfactors[:, valid_index]
-            self.process(traj_valid, pdb_fn)
+            self.process(traj_valid, pdb_fn, compute_dssp=compute_dssp, **kwarg)
 
     def detect_ssbond(self, pdb_fn, is_all=True):
         chain_s = []
@@ -120,7 +120,7 @@ class PDB(object):
                     if index.shape[0] == 1:
                         residue_index.append(self.top.atom(index[0]).residue.index)
                         R.append(self.traj.xyz[:, index[0]])
-                else:
+                elif index.shape[0] > 0:
                     residue_index.append(self.top.atom(index[0]).residue.index)
             residue_index = sorted(residue_index)
             #
